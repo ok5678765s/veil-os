@@ -1,10 +1,10 @@
 {
-  "latestWrittenAt": "2026-11-03T10:54:37.589Z",
-  "sha256": "a3fc02319fc58952f99aa9cfcabd359ebcd8fb2c7be894a59503e434ee6c8343",
+  "latestWrittenAt": "2026-11-03T18:17:12.416Z",
+  "sha256": "c86b2564d36b9a734844fc7934ddc465b0303642b14933567a774bbd38ba9b1a",
   "counts": {
-    "accounts": 96,
-    "messages": 489,
-    "dms": 4
+    "accounts": 3,
+    "messages": 0,
+    "dms": 0
   },
   "jsdelivr": "https://cdn.jsdelivr.net/gh/ok5678765s/veil-os@main/backups/chat/latest.json"
 }
