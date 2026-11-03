@@ -1,7 +1,7 @@
 {
   "veil": "chat-backup",
   "version": 1,
-  "exportedAt": "2026-11-03T01:20:23.261Z",
+  "exportedAt": "2026-11-03T10:54:37.589Z",
   "counts": {
     "accounts": 96,
     "messages": 489,
@@ -342,7 +342,7 @@
       "lastRewardClaim": null,
       "legacy": true,
       "createdAt": "2026-10-03T21:49:21.956Z",
-      "passwordHash": "!legacy:8c91f9c3a8d449afa99e9dfd69589760"
+      "passwordHash": "!legacy:bb74daca708a458790acb364d59ee17b"
     },
     {
       "id": "cmutz4ibx0000jkxecl2b490e",
@@ -363,7 +363,7 @@
       "lastRewardClaim": "2026-10-21T20:40:05.403Z",
       "legacy": true,
       "createdAt": "2026-10-04T15:26:36.237Z",
-      "passwordHash": "!legacy:07d6ba296d9e4d3386262397ada942cf"
+      "passwordHash": "!legacy:419c35d0a4654049a4bb95e14cb54d2f"
     },
     {
       "id": "cmuwln2d80000n0xx8fu8raov",
@@ -7458,22 +7458,22 @@
     {
       "accountId": "cmuhlfo6p0001q5fg3ljxk2lc",
       "friendId": "cmuhj14uk0000q5o4uzvh329c",
-      "createdAt": "2026-11-02T20:36:42.612Z"
+      "createdAt": "2026-11-03T10:54:36.198Z"
     },
     {
       "accountId": "cmuhj14uk0000q5o4uzvh329c",
       "friendId": "cmuhlfo6p0001q5fg3ljxk2lc",
-      "createdAt": "2026-11-02T20:36:42.614Z"
+      "createdAt": "2026-11-03T10:54:36.199Z"
     },
     {
       "accountId": "cmvh1oilb019aonytzqy24vft",
       "friendId": "cmuhj14uk0000q5o4uzvh329c",
-      "createdAt": "2026-11-02T20:36:42.616Z"
+      "createdAt": "2026-11-03T10:54:36.199Z"
     },
     {
       "accountId": "cmuhj14uk0000q5o4uzvh329c",
       "friendId": "cmvh1oilb019aonytzqy24vft",
-      "createdAt": "2026-11-02T20:36:42.617Z"
+      "createdAt": "2026-11-03T10:54:36.200Z"
     }
   ],
   "reactions": [],
