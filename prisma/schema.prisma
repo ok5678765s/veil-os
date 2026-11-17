@@ -104,6 +104,7 @@ model ChatAccount {
   tagColor     String? // tag badge color
   pfpAccessory String? // purchased PFP accessory id (e.g. "crown", "halo")
   pfpOverlay   String? // purchased PFP overlay decoration id (e.g. "hearts", "flames")
+  cursorId     String? // equipped shop cursor id (e.g. "wolf") — applied app-wide
   dailyRewardStreak Int      @default(0) // current consecutive-day claim streak
   lastRewardClaim   DateTime? // timestamp of last daily reward claim
   proxyNextAwardAt  DateTime? // browsing rewards: earliest moment the next 3-5 coin award unlocks

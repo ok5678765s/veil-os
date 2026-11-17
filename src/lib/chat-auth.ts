@@ -238,6 +238,8 @@ export type ChatAccountPublic = {
   pfpAccessory: string | null
   /** purchased PFP overlay decoration id ("hearts", "flames", …) */
   pfpOverlay: string | null
+  /** equipped shop cursor id ("wolf", "lightning", …) — applied app-wide */
+  cursorId: string | null
   /** true while this row is a restored-from-backup placeholder awaiting
    * re-registration (see register route's legacy reclaim path). */
   legacy: boolean
@@ -261,6 +263,7 @@ export function toPublicAccount(a: {
   tagColor?: string | null
   pfpAccessory?: string | null
   pfpOverlay?: string | null
+  cursorId?: string | null
   legacy?: boolean
   createdAt: Date
 }): ChatAccountPublic {
@@ -283,6 +286,7 @@ export function toPublicAccount(a: {
     tagColor: a.tagColor ?? null,
     pfpAccessory: a.pfpAccessory ?? null,
     pfpOverlay: a.pfpOverlay ?? null,
+    cursorId: a.cursorId ?? null,
     legacy: a.legacy ?? false,
     createdAt: a.createdAt,
   }

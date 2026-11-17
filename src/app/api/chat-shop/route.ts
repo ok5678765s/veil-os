@@ -46,6 +46,7 @@ export async function GET(req: NextRequest) {
   const netOwned = await netOwnedIds(db, account.id, {
     tag: account.tag,
     pfpAccessory: account.pfpAccessory,
+    cursorId: account.cursorId,
   })
   const ownedVisible = [...netOwned].filter((id) =>
     SHOP_CATALOG.some((i) => i.id === id),
@@ -80,20 +81,22 @@ export async function POST(req: NextRequest) {
      * already-owned item just re-wears it). */
     if (body.action === "unequip") {
       const slot = body.itemId
-      const data: { tag?: string | null; tagColor?: string | null; pfpAccessory?: string | null; pfpOverlay?: string | null } =
+      const data: { tag?: string | null; tagColor?: string | null; pfpAccessory?: string | null; pfpOverlay?: string | null; cursorId?: string | null } =
         {}
       if (slot === "tag") {
         data.tag = null
         data.tagColor = null
       } else if (slot === "accessory") {
         data.pfpAccessory = null
+      } else if (slot === "cursor") {
+        data.cursorId = null
       } else if (slot === "overlay") {
         // Overlays are retired — this only clears any straggler value
         // left on an account from before the refresh.
         data.pfpOverlay = null
       } else {
         return NextResponse.json(
-          { ok: false, error: "Unknown slot — expected tag or accessory." },
+          { ok: false, error: "Unknown slot — expected tag, accessory or cursor." },
           { status: 400 },
         )
       }
@@ -121,6 +124,7 @@ export async function POST(req: NextRequest) {
       const ownedNow = await netOwnedIds(db, account.id, {
         tag: account.tag,
         pfpAccessory: account.pfpAccessory,
+        cursorId: account.cursorId,
       })
       if (!ownedNow.has(item.id)) {
         return NextResponse.json(
@@ -128,10 +132,12 @@ export async function POST(req: NextRequest) {
           { status: 400 },
         )
       }
-      const updateData: { tag?: string; tagColor?: string; pfpAccessory?: string } =
+      const updateData: { tag?: string; tagColor?: string; pfpAccessory?: string; cursorId?: string } =
         item.type === "tag"
           ? { tag: item.tagText, tagColor: item.tagColor }
-          : { pfpAccessory: item.accessory }
+          : item.type === "accessory"
+            ? { pfpAccessory: item.accessory }
+            : { cursorId: item.cursor }
       const updated = await db.chatAccount.update({
         where: { id: account.id },
         data: updateData,
@@ -163,6 +169,7 @@ export async function POST(req: NextRequest) {
           const ownedNow = await netOwnedIds(tx, account.id, {
             tag: fresh.tag,
             pfpAccessory: fresh.pfpAccessory,
+            cursorId: fresh.cursorId,
           })
           if (!ownedNow.has(refundItem.id)) {
             throw new Error("You don't own that item — nothing to refund.")
@@ -174,6 +181,7 @@ export async function POST(req: NextRequest) {
             tag?: string | null
             tagColor?: string | null
             pfpAccessory?: string | null
+            cursorId?: string | null
           } = {}
           if (refundItem.type === "tag" && fresh.tag === refundItem.tagText) {
             unequip.tag = null
@@ -184,6 +192,9 @@ export async function POST(req: NextRequest) {
             fresh.pfpAccessory === refundItem.accessory
           ) {
             unequip.pfpAccessory = null
+          }
+          if (refundItem.type === "cursor" && fresh.cursorId === refundItem.cursor) {
+            unequip.cursorId = null
           }
 
           const updated = await tx.chatAccount.update({
@@ -240,6 +251,7 @@ export async function POST(req: NextRequest) {
       const owned = await netOwnedIds(tx, account.id, {
         tag: fresh.tag,
         pfpAccessory: fresh.pfpAccessory,
+        cursorId: fresh.cursorId,
       })
       if (!owned.has(item.id) && fresh.coins < item.price) {
         throw new Error(
@@ -251,12 +263,15 @@ export async function POST(req: NextRequest) {
         tag?: string
         tagColor?: string
         pfpAccessory?: string
+        cursorId?: string
       } = {}
       if (item.type === "tag") {
         updateData.tag = item.tagText
         updateData.tagColor = item.tagColor
-      } else {
+      } else if (item.type === "accessory") {
         updateData.pfpAccessory = item.accessory
+      } else {
+        updateData.cursorId = item.cursor
       }
 
       const updated = await tx.chatAccount.update({

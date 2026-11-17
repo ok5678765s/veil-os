@@ -14,6 +14,19 @@
 # plus a fixed-name panic copy:
 #   3. upload/veil-latest.tar.gz  (always the most recent snapshot)
 #
+# v3 (2026-11-14 "it keeps getting reverted" fix): STATE MARKERS.
+# Every snapshot now stamps a monotonically increasing seq + the content
+# hash it captured into TWO places:
+#   - veil-state.json (project root — rides INSIDE the tar, so a platform
+#     rollback reverts marker+content in lockstep)
+#   - upload/veil-snapshots/state.json (revert-proof — always the NEWEST)
+# The keeper/pulse compare the two: tree.seq < upload.seq means the tree
+# is a rolled-back OLD state → restore the newest snapshot. mtime-free,
+# immune to git resets freshening timestamps. The marker file itself is
+# excluded from the content hash (it must not invalidate its own seal).
+# Auto mode also REFUSES to snapshot an unmodified stale tree (that would
+# regress the backup chain and rotate the truly-newest snapshot away).
+#
 # Usage:
 #   bash scripts/backup.sh            manual snapshot
 #   bash scripts/backup.sh auto       loop mode — skips when nothing changed
@@ -61,6 +74,7 @@ SNAPSHOT_FILES=(
   components.json
   Caddyfile
   .env
+  veil-state.json
 )
 
 EXCLUDES=(
@@ -80,10 +94,40 @@ EXCLUDES=(
 )
 
 # ---- change detection (auto mode) ------------------------------------------
+# KEEP IN SYNC with the tree_hash() copy in upload/veil-keeper.sh and
+# upload/veil-pulse.sh — the keeper's rollback detection compares its hash
+# against the marker written here, so any drift silently disables healing
+# (fail-safe: mismatch ⇒ "modified" ⇒ no restore, never a wrong restore).
 content_hash() {
-  tar -cf - "${EXCLUDES[@]}" --sort=name --mtime="@0" \
+  tar -cf - "${EXCLUDES[@]}" --exclude='veil-state.json' \
+    --sort=name --mtime="@0" \
     "${SNAPSHOT_DIRS[@]}" "${SNAPSHOT_FILES[@]}" 2>/dev/null | md5sum | cut -d' ' -f1
 }
+
+# ---- state markers (v3 revert fix) -----------------------------------------
+read_marker_seq() { # $1 = file → seq number (0 when missing/unreadable)
+  [ -f "$1" ] || echo 0
+  sed -n 's/.*"seq": *\([0-9][0-9]*\).*/\1/p' "$1" 2>/dev/null | head -1 || true
+}
+TREE_SEQ=$(read_marker_seq "$ROOT/veil-state.json")
+TREE_SEQ=${TREE_SEQ:-0}
+UPLOAD_SEQ=$(read_marker_seq "$UPDIR/state.json")
+UPLOAD_SEQ=${UPLOAD_SEQ:-0}
+NEXT_SEQ=$(( TREE_SEQ > UPLOAD_SEQ ? TREE_SEQ : UPLOAD_SEQ )); NEXT_SEQ=$(( NEXT_SEQ + 1 ))
+
+# Stale-tree guard: the tree marker is BEHIND the revert-proof marker and
+# the tree still hashes to its own marker ⇒ this is an unmodified rolled-
+# back state — the keeper is about to restore the newest snapshot over it.
+# Snapshotting here would anchor old code as "newest" and rotation would
+# delete the truly-newest tar. Refuse; the keeper resolves it in ≤90s.
+if [ "$MODE" = "auto" ] && [ "$TREE_SEQ" -gt 0 ] && [ "$UPLOAD_SEQ" -gt "$TREE_SEQ" ]; then
+  TREE_HASH_NOW="$(content_hash)"
+  TREE_HASH_MARKED="$(sed -n 's/.*"hash": *"\([0-9a-f]*\)".*/\1/p' "$ROOT/veil-state.json" 2>/dev/null | head -1)"
+  if [ -n "$TREE_HASH_MARKED" ] && [ "$TREE_HASH_NOW" = "$TREE_HASH_MARKED" ]; then
+    echo "backup: stale tree (seq $TREE_SEQ < $UPLOAD_SEQ, unmodified) — skipping snapshot, waiting for keeper heal" >&2
+    exit 0
+  fi
+fi
 
 LATEST_UP="$(ls -1t "$UPDIR"/veil-2*.tar.gz 2>/dev/null | head -1 || true)"
 if [ "$MODE" = "auto" ] && [ -n "$LATEST_UP" ]; then
@@ -158,5 +202,15 @@ keep_n() { # $1 dir, $2 keep count
 keep_n "$UPDIR" 2    # disk-aware: ~230MB each
 keep_n "$INDIR" 1
 
+# ---- state markers: seal THIS snapshot as the newest known-good state ------
+# Written AFTER rotation so state.json always describes a surviving tar.
+# veil-state.json rides inside future tars (marker+content revert together);
+# upload/veil-snapshots/state.json survives rollbacks (the heal's anchor).
+MARKER_HASH="$(content_hash)"
+NOW_ISO="$(date -u +%FT%TZ)"
+printf '{"seq": %d, "hash": "%s", "time": "%s", "file": "%s"}\n' \
+  "$NEXT_SEQ" "$MARKER_HASH" "$NOW_ISO" "$FILE" > "$ROOT/veil-state.json" 2>/dev/null || true
+printf '{"seq": %d, "hash": "%s", "time": "%s", "file": "%s"}\n' \
+  "$NEXT_SEQ" "$MARKER_HASH" "$NOW_ISO" "$FILE" > "$UPDIR/state.json" 2>/dev/null || true
 
-echo "backup: $FILE ($(du -h "$UPDIR/$FILE" | cut -f1)) → upload/veil-snapshots + backups/ + veil-latest"
+echo "backup: $FILE ($(du -h "$UPDIR/$FILE" | cut -f1)) → upload/veil-snapshots + backups/ + veil-latest (seq $NEXT_SEQ)"

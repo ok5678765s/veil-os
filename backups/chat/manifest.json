@@ -1,8 +1,8 @@
 {
-  "latestWrittenAt": "2026-11-11T19:47:36.075Z",
-  "sha256": "0214bddd21b54dddba8c4e598e9ee6c2f4090024e322c93e20bd9049438a4630",
+  "latestWrittenAt": "2026-11-17T07:47:26.093Z",
+  "sha256": "2cc4ae264dc0ad450779d687901318f4621bb2ebec5af4053fc9eee462525a78",
   "counts": {
-    "accounts": 96,
+    "accounts": 97,
     "messages": 489,
     "dms": 4
   },

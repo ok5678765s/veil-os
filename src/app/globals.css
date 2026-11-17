@@ -1060,3 +1060,23 @@ html[data-veil-fancy="on"] .veil-skeleton {
     animation: none !important;
   }
 }
+
+/* ---------------------------------------------------------------------------
+ * Equipped shop cursor (chat shop → Cursors, 2026-11-14).
+ * While an account wears a bought cursor, ChatApp sets --veil-cursor on
+ * <html> plus the data-veil-cursor attribute — the bought sprite then
+ * replaces the pointer across the WHOLE app (not just chat). A CSS var
+ * (not a direct style) so the shop's hover-to-try strip can locally
+ * override it with the candidate cursor being previewed.
+ * -------------------------------------------------------------------------*/
+html[data-veil-cursor],
+html[data-veil-cursor] * {
+  cursor: var(--veil-cursor) !important;
+}
+/* The shop's hover-to-try strip: while a card is hovered, the var holds
+ * that card's cursor and the whole strip demos it live. Without the var
+ * (nothing hovered) elements simply inherit their normal cursor. */
+[data-veil-cursor-preview],
+[data-veil-cursor-preview] * {
+  cursor: var(--veil-cursor, inherit) !important;
+}

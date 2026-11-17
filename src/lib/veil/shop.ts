@@ -1,4 +1,5 @@
 import { db } from "../db"
+import { CURSORS, type CursorDef } from "./cursors"
 
 /**
  * Veil shop — shared catalog + ownership rules.
@@ -39,6 +40,15 @@ export type ShopItem =
       accessory: string
       price: number
       /** one-line description the shop card shows under the preview */
+      desc: string
+    }
+  | {
+      id: string
+      type: "cursor"
+      label: string
+      /** the CursorDef id — stored on the account as ChatAccount.cursorId */
+      cursor: string
+      price: number
       desc: string
     }
 
@@ -317,7 +327,20 @@ const ACCESSORY_ITEMS: Extract<ShopItem, { type: "accessory" }>[] = [
   },
 ]
 
-// 6 name tags + 31 real PFP accessories (owner uploads + video extraction).
+// 6 name tags + 31 real PFP accessories (owner uploads + video extraction)
+// + 12 real-art cursors (owner art via scripts/gen-cursors.py — no AI imagery,
+// owner directive 2026-11-14 "replace AI ones with these").
+const CURSOR_ITEMS: Extract<ShopItem, { type: "cursor" }>[] = CURSORS.map(
+  (c: CursorDef) => ({
+    id: `cursor-${c.id}`,
+    type: "cursor",
+    label: c.label,
+    cursor: c.id,
+    price: c.price,
+    desc: c.desc,
+  }),
+)
+
 export const SHOP_CATALOG: ShopItem[] = [
   {
     id: "tag-gold",
@@ -368,6 +391,7 @@ export const SHOP_CATALOG: ShopItem[] = [
     price: 10000,
   },
   ...ACCESSORY_ITEMS,
+  ...CURSOR_ITEMS,
 ]
 
 /** Refunds return 70% of the item's shop price (owner directive
@@ -388,9 +412,10 @@ export function refundFor(price: number): number {
 export function equippedOwnedIds(
   tag: string | null | undefined,
   pfpAccessory: string | null | undefined,
+  cursorId?: string | null,
 ): Set<string> {
   const owned = new Set<string>()
-  if (!tag && !pfpAccessory) return owned
+  if (!tag && !pfpAccessory && !cursorId) return owned
   for (const item of SHOP_CATALOG) {
     if (item.type === "tag" && tag && item.tagText === tag) owned.add(item.id)
     if (
@@ -398,6 +423,9 @@ export function equippedOwnedIds(
       pfpAccessory &&
       item.accessory === pfpAccessory
     ) {
+      owned.add(item.id)
+    }
+    if (item.type === "cursor" && cursorId && item.cursor === cursorId) {
       owned.add(item.id)
     }
   }
@@ -415,7 +443,7 @@ export function equippedOwnedIds(
 export async function netOwnedIds(
   client: Pick<typeof db, "coinTransaction">,
   accountId: string,
-  equipped?: { tag?: string | null; pfpAccessory?: string | null },
+  equipped?: { tag?: string | null; pfpAccessory?: string | null; cursorId?: string | null },
 ): Promise<Set<string>> {
   const rows = await client.coinTransaction.findMany({
     where: {
@@ -437,7 +465,11 @@ export async function netOwnedIds(
   const owned = new Set<string>()
   for (const [id, n] of counts) if (n > 0) owned.add(id)
   if (equipped) {
-    for (const id of equippedOwnedIds(equipped.tag, equipped.pfpAccessory)) {
+    for (const id of equippedOwnedIds(
+      equipped.tag,
+      equipped.pfpAccessory,
+      equipped.cursorId,
+    )) {
       owned.add(id)
     }
   }

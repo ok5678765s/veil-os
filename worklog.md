@@ -2511,3 +2511,27 @@ Stage Summary:
 - Every growing grid now appends pages smoothly (stable id-keys, batch cascade, skeleton labels) — no more whole-wall flash on load-more or re-sort.
 - Video cards + the up-next rail play a muted 5-second preview on hover that stops itself, with a live countdown/stop pill, replay, a "keep watching" tease, and a Ken Burns fallback for frame-less uploads — the retention hook the user asked for.
 - Files: src/components/veil/stream-section.tsx only (HoverPreview rebuild + call sites, VideoCard/RelatedCard stagger, 10 grid key fixes, fyAll dedupe, shelf loading labels).
+
+---
+Task ID: 2
+Agent: sub (general-purpose)
+Task: User: "shorts don't show up when searching in Veil" — make Shorts appear in Stream search results (and open the shorts player on click).
+
+Work Log:
+- ROOT CAUSE (data never arrives — nothing client-side drops it): the search chain is stream-section.tsx → /api/yt/search → ytSearch() → freetube-service /api/v1/search, which maps the request to Piped's /search?filter=videos. Piped's search filters NEVER surface shorts (verified live: filter=videos and filter=all both return 0 shorts — they map to YouTube's long-form-only filters), so `isShort` was always false and the UI never had a short to render. mapCard/VideoCard already handle `short` (badge, no-duration) — they were just starved.
+- FIX 1 — the shorts lane (mini-services/freetube-service/invidious-compat.ts): YouTube's own keyless innertube WEB search DOES carry shorts. Added SHORTS_SEARCH_PARAMS ("EoIQAw==" — the Shorts search filter param, probed live: 25 shortsLockupViewModels + continuation) + searchShortToPipedItem() (search lockups differ from channel-tab ones: title/views ride overlayMetadata, portrait thumb at thumbnailViewModel.thumbnailViewModel.image.sources, and the uploader's UC id is embedded in reelWatchEndpoint.params protobuf — extracted with a tight /(UC[\w-]{22})/ regex, verified against real channels) + innertubeSearchShorts() (5s best-effort lane; channel NAMES are absent from lockups so they're backfilled from youtube.com/oembed — one parallel call per short, day-cached, failures keep the card nameless).
+- FIX 1b — the merge (same file, /api/v1/search handler): the shorts lane runs in PARALLEL with the Piped video search (only for filter=videos; empty/failed lane = exactly the old answer) and splices up to 12 deduped shorts after the first 8 videos — precisely where YouTube's own search page puts its shorts shelf. Non-video filters (channels/playlists) keep their original return verbatim.
+- FIX 2 (src/lib/veil/yt.ts): ytSearch cap 30 → 40 so the merged page (20 videos + 12 shorts = 32) isn't truncated; matches ytFeed's 40.
+- FIX 3 (src/components/veil/stream-section.tsx): search results now split into searchVideos/searchShorts memos (still through filterFeedback) and render YouTube-search's layout — first row of 8 video cards, then the existing ShortsRail component (ShortCard: 9:16 portrait thumb, title, channel avatar+name, views), then the rest of the videos. Clicking a short calls openShorts(searchShorts, card, "Search — <query>") — the SAME vertical ShortsViewer path the channel shorts tab uses, so swiping decks through this result set's own shorts.
+- Playback note: the shorts' stream bytes hit the same rotating upstream bot-gate as everything else (verified: long-form videos equally GATED in the same window) — the app's existing self-heal (background retry / relay lane / click-retry) applies to shorts identically. Not a search issue.
+
+QA (curl + agent-browser, live):
+- Service: /ft-invidious/api/v1/search?q=funny+cat&type=video → 32 items, 12 isShort:true with title/author (oEmbed backfilled: "Bokos Ranks", "SRH Funny cats"…)/authorId/views/portrait thumb; order v×8 then S×12 then v-tail. type=channel still returns the original (pre-change) shape — no regression.
+- App: /api/yt/search?q=… → cards with short:true, clean authorIds (normAuthorId path-strip), proxied thumbs; verified on funny cat / lofi / mrbeast / space x launch (12 shorts each, videos intact) and a garbage query (1 result, 0 shorts — rail simply hidden); empty query → [].
+- UI (agent-browser): Stream → searched "funny cat" → "Shorts shelf" region rendered between the result rows with full short cards; clicked one → ShortsViewer dialog opened ("Search — funny cat", 1 / 12 deck, title + "Open channel: SRH Funny cats" + 98M views) and /api/yt/video/{id} fetches 200'd for the deck. Avatar backfill fired for the shorts' channels; portrait thumb loads through /api/yt/s (valid WebP, 90KB).
+- bunx tsc --noEmit clean (only transient .next/dev/types parse noise from the running dev server); bunx eslint clean on all three changed files; bun build clean on invidious-compat.ts.
+
+Stage Summary:
+- Shorts now appear in Stream search results — a YouTube-style Shorts shelf spliced after the first row of video results, backed by a keyless innertube shorts-search lane merged into the freetube-service's search (Piped's search can't carry them), with channel names oEmbed-backfilled and clicks opening the vertical shorts viewer on the result set's own shorts.
+- Files: mini-services/freetube-service/invidious-compat.ts (SHORTS_SEARCH_PARAMS + searchShortToPipedItem + innertubeSearchShorts + the search-handler merge), src/lib/veil/yt.ts (search cap 30→40), src/components/veil/stream-section.tsx (searchShorts/searchVideos memos + the search-results ShortsRail layout).
+- Follow-up if wanted: the shorts search lane is page-1 only (no continuation wiring) — 12 shorts per query, matching the shelf's needs.

@@ -249,13 +249,22 @@ async function healRollback(): Promise<void> {
  * pushed feature). When HEAD is strictly behind origin/main and no
  * tracked file outside backups/ is modified, adopt the remote tip first
  * and rewrite the snapshot files — a backup must never anchor the box
- * to old code again. Returns true when a heal happened. */
+ * to old code again. Returns true when a heal happened.
+ *
+ * 2026-11-14 DATE GUARD (the "it keeps getting reverted" fix): the reset
+ * now additionally requires the remote tip to be STRICTLY NEWER than the
+ * local tip. With an expired PAT pushes fail silently, origin/main
+ * freezes STALE, and an undated reset could hand the box's newest work
+ * to old code. Ancestry alone is not enough — adopt the remote only when
+ * it is genuinely the newer side. */
 function healStaleLineage(rewrite: () => void): boolean {
   // strictly behind? (HEAD is an ancestor of origin/main, but the remote
   // tip is NOT an ancestor of HEAD — equal counts as healthy)
   const headAnc = git(["merge-base", "--is-ancestor", "HEAD", "origin/main"]).code === 0
   const remoteAnc = git(["merge-base", "--is-ancestor", "origin/main", "HEAD"]).code === 0
   if (!headAnc || remoteAnc) return false
+  // the remote tip must be the genuinely newer side, not just a different one
+  if (refTipTs("origin/main") <= refTipTs("HEAD")) return false
   // Only tracked modifications matter; untracked noise (dev.log, tmp/)
   // never blocks a reset. Dirt under backups/ is fine — we rewrite it.
   const porcelain = gitOut(["status", "--porcelain"])
@@ -270,6 +279,15 @@ function healStaleLineage(rewrite: () => void): boolean {
   if (git(["reset", "--hard", "origin/main"]).code !== 0) return false
   rewrite() /* re-materialize the fresh snapshot the reset just clobbered */
   return true
+}
+
+/** Commit time of a ref, seconds since epoch (0 on failure). The date
+ * gate for every remote-wins path: a STALE remote (expired PAT froze
+ * origin/main) must never take a conflicting hunk from a box that holds
+ * newer work. */
+function refTipTs(ref: string): number {
+  const n = Number(gitOut(["log", "-1", "--format=%ct", ref]).trim())
+  return Number.isFinite(n) && n > 0 ? n : 0
 }
 
 async function main(): Promise<void> {
@@ -319,9 +337,18 @@ async function main(): Promise<void> {
     if (!committed) console.error("COMMIT-FAIL " + c.err)
   }
   let push = git(["push", "origin", "main"])
-  if (push.code !== 0) {
+  if (push.code !== 0 && refTipTs("origin/main") > refTipTs("HEAD")) {
     // remote moved (a feature commit or another box's backup landed between
-    // fetch and push) — reconcile with the remote and retry.
+    // fetch and push) AND it is the genuinely newer side — reconcile with
+    // the remote and retry.
+    //
+    // 2026-11-14 DATE GUARD (the "it keeps getting reverted" fix): this
+    // merge used to run on EVERY failed push. With an expired PAT every
+    // push fails, origin/main froze stale, and `merge -X theirs` then
+    // handed every conflicting hunk to OLD code — the box's newest work
+    // "kept getting reverted". Now the merge only runs when the remote
+    // tip is strictly newer than HEAD; otherwise the local side is the
+    // newest state and is kept verbatim (the push failure is just logged).
     //
     // 2026-10-10 PERMANENT FIX (the "animations vanished" postmortem):
     // the old `pull --rebase -X theirs` kept ABORTING whenever a platform

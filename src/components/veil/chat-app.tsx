@@ -104,6 +104,7 @@ import {
   SLOT_TRIPLE_PAY,
   type SlotSymbol,
 } from "@/lib/roulette"
+import { cursorCss } from "@/lib/veil/cursors"
 
 // ---------------------------------------------------------------------------
 // Types
@@ -129,6 +130,8 @@ type ChatAccount = {
   pfpAccessory: string | null
   /** purchased avatar overlay decoration id ("hearts", "flames", …) */
   pfpOverlay: string | null
+  /** equipped shop cursor id ("wolf", "lightning", ...) — applied app-wide */
+  cursorId: string | null
   /** restored-from-backup placeholder — name is free to re-register */
   legacy?: boolean
   createdAt: string
@@ -218,6 +221,14 @@ type ShopItem =
       price: number
       /** one-line description shown under the label in the shop card */
       desc?: string
+    }
+  | {
+      id: string
+      type: "cursor"
+      label: string
+      cursor: string
+      price: number
+      desc: string
     }
 
 // ---------------------------------------------------------------------------
@@ -1771,7 +1782,7 @@ function ShopPanel({
     }
   }
 
-  const unequip = async (slot: "tag" | "accessory") => {
+  const unequip = async (slot: "tag" | "accessory" | "cursor") => {
     setBuying(`unequip:${slot}`)
     try {
       const data = await apiFetch<{ account: ChatAccount }>("/api/chat-shop", {
@@ -1818,9 +1829,15 @@ function ShopPanel({
 
   const tags = items.filter((i) => i.type === "tag")
   const accessories = items.filter((i) => i.type === "accessory")
+  const cursors = items.filter((i) => i.type === "cursor")
   const equippedTag = account.tag
   const equippedAccessory = account.pfpAccessory
+  const equippedCursor = account.cursorId
   const ownedItems = items.filter((i) => owned.has(i.id))
+
+  /* Hover-to-try: while the pointer rests on a cursor card, the whole
+   * grid demos that cursor live (the CSS var trick — see globals.css). */
+  const [previewCursor, setPreviewCursor] = useState<string | null>(null)
 
   return (
     <div>
@@ -1863,7 +1880,11 @@ function ShopPanel({
                   const worn =
                     it.type === "tag"
                       ? equippedTag === it.tagText
-                      : equippedAccessory === it.accessory
+                      : it.type === "cursor"
+                        ? equippedCursor === it.cursor
+                        : equippedAccessory === it.accessory
+                  const slot =
+                    it.type === "tag" ? "tag" : it.type === "cursor" ? "cursor" : "accessory"
                   return (
                     <div
                       key={it.id}
@@ -1876,6 +1897,15 @@ function ShopPanel({
                       <div className="flex min-w-0 items-center gap-3">
                         {it.type === "tag" ? (
                           <TagBadge tag={it.tagText} color={it.tagColor} />
+                        ) : it.type === "cursor" ? (
+                          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg border border-white/10 bg-white/[0.04]">
+                            <img
+                              src={`/cursors/cr-${it.cursor}.png`}
+                              alt=""
+                              draggable={false}
+                              className="h-8 w-8 object-contain"
+                            />
+                          </span>
                         ) : (
                           <AvatarWithAccessory
                             account={{
@@ -1889,7 +1919,11 @@ function ShopPanel({
                         <div className="flex min-w-0 flex-col">
                           <span className="truncate text-sm font-medium">{it.label}</span>
                           <span className="text-[11px] text-white/35">
-                            {it.type === "tag" ? "name tag" : "PFP accessory"}
+                            {it.type === "tag"
+                              ? "name tag"
+                              : it.type === "cursor"
+                                ? "mouse cursor"
+                                : "PFP accessory"}
                           </span>
                         </div>
                       </div>
@@ -1899,10 +1933,8 @@ function ShopPanel({
                             Worn ✓
                           </span>
                           <button
-                            onClick={() =>
-                              void unequip(it.type === "tag" ? "tag" : "accessory")
-                            }
-                            disabled={buying === `unequip:${it.type === "tag" ? "tag" : "accessory"}`}
+                            onClick={() => void unequip(slot)}
+                            disabled={buying === `unequip:${slot}`}
                             className="rounded-md px-2 py-1 text-[11px] text-white/40 underline-offset-2 hover:text-white/70 hover:underline"
                           >
                             take off
@@ -2075,6 +2107,98 @@ function ShopPanel({
                 )
               })}
             </div>
+          </section>
+
+          <section>
+            <div className="mb-2 flex items-center justify-between">
+              <h4 className="veil-text-shine text-xs font-semibold uppercase tracking-wide text-white/50">
+                Cursors
+              </h4>
+              {equippedCursor && (
+                <button
+                  onClick={() => void unequip("cursor")}
+                  disabled={buying === "unequip:cursor"}
+                  className="rounded-md px-2 py-0.5 text-[11px] text-white/40 underline-offset-2 hover:text-white/70 hover:underline"
+                >
+                  take off
+                </button>
+              )}
+            </div>
+            {/* Hover-to-try: resting the pointer on a card makes the whole
+                strip demo that cursor LIVE — the CSS var (--veil-cursor)
+                set here overrides the app-wide one for this subtree (see
+                globals.css), so what you see is exactly what you buy. */}
+            <div
+              data-veil-cursor-preview=""
+              className="grid gap-2 sm:grid-cols-2"
+              style={
+                previewCursor
+                  ? ({ "--veil-cursor": cursorCss(previewCursor) } as React.CSSProperties)
+                  : undefined
+              }
+            >
+              {cursors.map((c) => {
+                const equipped = equippedCursor === c.cursor
+                const isOwned = owned.has(c.id)
+                const afford = account.coins >= c.price
+                return (
+                  <div
+                    key={c.id}
+                    onMouseEnter={() => setPreviewCursor(c.cursor)}
+                    onMouseLeave={() => setPreviewCursor(null)}
+                    className="veil-hover-lift veil-hover-tilt veil-border-dance flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-black/20 p-3"
+                  >
+                    <div className="flex min-w-0 items-center gap-3">
+                      {/* the real 48px sprite on a checkered well */}
+                      <span className="grid h-12 w-12 shrink-0 place-items-center rounded-lg border border-white/10 bg-[conic-gradient(#ffffff12_90deg,#0000_90deg_180deg,#ffffff12_180deg_270deg,#0000_270deg)_0_0/12px_12px]">
+                        <img
+                          src={`/cursors/cr-${c.cursor}.png`}
+                          alt={`${c.label} cursor preview`}
+                          draggable={false}
+                          className="h-10 w-10 object-contain drop-shadow"
+                        />
+                      </span>
+                      <div className="flex min-w-0 flex-col">
+                        <span className="text-sm font-medium">{c.label}</span>
+                        {c.desc && (
+                          <span className="truncate text-[11px] text-white/40">
+                            {c.desc}
+                          </span>
+                        )}
+                        <span className="text-xs text-white/50">
+                          🪙 {c.price.toLocaleString()}
+                          {isOwned && <span className="ml-1.5 text-[10px] uppercase tracking-wide text-emerald-300/80">owned</span>}
+                        </span>
+                      </div>
+                    </div>
+                    {equipped ? (
+                      <span className="shrink-0 self-center rounded-md bg-emerald-500/20 px-2 py-1 text-xs text-emerald-300">
+                        Equipped
+                      </span>
+                    ) : isOwned ? (
+                      <button
+                        disabled={buying === c.id}
+                        onClick={() => void equip(c)}
+                        className="veil-press veil-hover-glow shrink-0 self-center rounded-md border border-orange-400/50 bg-orange-400/10 px-3 py-1 text-xs font-semibold text-orange-300 disabled:opacity-40"
+                      >
+                        {buying === c.id ? "…" : "Wear · free"}
+                      </button>
+                    ) : (
+                      <button
+                        disabled={!afford || buying === c.id}
+                        onClick={() => void buy(c)}
+                        className="veil-press veil-hover-glow shrink-0 self-center rounded-md bg-orange-400 px-3 py-1 text-xs font-semibold text-black disabled:opacity-40"
+                      >
+                        {buying === c.id ? "…" : "Buy"}
+                      </button>
+                    )}
+                  </div>
+                )
+              })}
+            </div>
+            <p className="mt-1.5 text-[11px] text-white/30">
+              Hover a card to try its cursor — buy one and it replaces your pointer everywhere in Veil.
+            </p>
           </section>
 
           <p className="text-center text-[11px] leading-relaxed text-white/30">
@@ -4426,6 +4550,24 @@ export function ChatApp({ url, onBack }: { url?: string; onBack?: () => void }) 
   const [freshIds, setFreshIds] = useState<ReadonlySet<string>>(() => new Set())
   const [pinned, setPinned] = useState<ChatMessage[]>([])
   const [notifications, setNotifications] = useState<ChatNotification[]>([])
+
+  /* ---- equipped shop cursor — applied APP-WIDE (2026-11-14) ----------
+   * The bought cursor replaces the pointer across the whole Veil shell,
+   * not just the chat pane: one CSS var + attribute on <html>, and the
+   * global rule in globals.css does the swap. A var (not a direct cursor
+   * style) so shop preview boxes can locally override it with their own
+   * candidate cursor while hovering. */
+  useEffect(() => {
+    const root = document.documentElement
+    const css = cursorCss(account?.cursorId)
+    if (css) {
+      root.style.setProperty("--veil-cursor", css)
+      root.setAttribute("data-veil-cursor", "")
+    } else {
+      root.style.removeProperty("--veil-cursor")
+      root.removeAttribute("data-veil-cursor")
+    }
+  }, [account?.cursorId])
 
   /* ---- live-room bridge: the git version's shared chat (written by the
    * CDN copies through the GitHub API) merges into #general so both

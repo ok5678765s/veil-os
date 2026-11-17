@@ -10205,6 +10205,17 @@ export function StreamSection({ onBack }: { onBack: () => void }) {
     () => filterFeedback(results ?? feed ?? []),
     [results, feed, niVersion],
   );
+  /* search results split — the shorts among them get YouTube-search's
+   * own treatment (a Shorts shelf after the first row of videos) and
+   * open the vertical viewer; the long-form results keep the grid */
+  const searchShorts = React.useMemo(
+    () => (submitted ? shownCards.filter((c) => c.short) : []),
+    [submitted, shownCards],
+  );
+  const searchVideos = React.useMemo(
+    () => (submitted ? shownCards.filter((c) => !c.short) : []),
+    [submitted, shownCards],
+  );
   /* the shorts rails — filtered the same way (a blocked channel must
    * vanish from every recommendation surface, not just the grid) */
   const shortsShown = React.useMemo(
@@ -10872,14 +10883,37 @@ export function StreamSection({ onBack }: { onBack: () => void }) {
                           Results — “{submitted}”
                         </h3>
                       </div>
-                      <div className="grid grid-cols-1 gap-x-4 gap-y-8 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
-                        {searching && !searchGate ? (
+                      {searching && !searchGate ? (
+                        <div className="grid grid-cols-1 gap-x-4 gap-y-8 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
                           <CardSkeletons n={8} />
-                        ) : shownCards.length > 0 ? (
-                          shownCards.map((c, i) => (
-                            <VideoCard key={`${c.id}-${i}`} card={c} index={i} onWatch={(id, card) => watch(id, card)} onChannel={openChannel} />
-                          ))
-                        ) : (
+                        </div>
+                      ) : shownCards.length > 0 ? (
+                        <>
+                          {/* the long-form results — the first row */}
+                          <div className="grid grid-cols-1 gap-x-4 gap-y-8 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+                            {searchVideos.slice(0, 8).map((c, i) => (
+                              <VideoCard key={`${c.id}-${i}`} card={c} index={i} onWatch={(id, card) => watch(id, card)} onChannel={openChannel} />
+                            ))}
+                          </div>
+                          {/* the shorts shelf — right after the first row,
+                              exactly where YouTube's search page puts it;
+                              a click opens the vertical viewer on this
+                              result set's own shorts */}
+                          {searchShorts.length > 0 && (
+                            <ShortsRail
+                              shorts={searchShorts}
+                              onWatch={(id, card) => openShorts(searchShorts, card, `Search — ${submitted}`)}
+                            />
+                          )}
+                          {/* the rest of the results */}
+                          <div className="mt-1 grid grid-cols-1 gap-x-4 gap-y-8 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+                            {searchVideos.slice(8).map((c, i) => (
+                              <VideoCard key={`${c.id}-${i}`} card={c} index={i} onWatch={(id, card) => watch(id, card)} onChannel={openChannel} />
+                            ))}
+                          </div>
+                        </>
+                      ) : (
+                        <div className="grid grid-cols-1 gap-x-4 gap-y-8 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
                           <div className="col-span-full flex flex-col items-center gap-3 py-16 text-center">
                             <span className="flex size-12 items-center justify-center rounded-2xl bg-zinc-800/80">
                               <Clapperboard aria-hidden className="size-6 text-zinc-500" />
@@ -10891,8 +10925,8 @@ export function StreamSection({ onBack }: { onBack: () => void }) {
                               Clear search
                             </Button>
                           </div>
-                        )}
-                      </div>
+                        </div>
+                      )}
                     </section>
                   ) : page === "foryou" ? (
                     /* ── For You — YouTube's home: the chip bar IS the

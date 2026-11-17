@@ -18,6 +18,47 @@ import { sessionTokenFor } from "@/lib/veil/quasar/codec-server";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+/* ---- swarm-ensure (2026-11-14 "it keeps getting reverted" fix) ----------
+ * The backup/restore daemon swarm (keeper, backup-loop, watchdogs) is the
+ * ONLY thing that protects the tree from platform rollbacks — and it has
+ * silently died before (observed 2026-11-14: no snapshots for 12h, no
+ * healing, every revert stuck). The boot-guard polls this route from
+ * every open tab every 60s, so a cheap liveness check here means the
+ * swarm can never stay dead while anyone is using the site. Spawns the
+ * same idempotent pulse the instrumentation layer runs at boot; rate-
+ * limited in-memory to one attempt per 5 minutes. */
+const SWARM_GLOBAL = globalThis as typeof globalThis & {
+  __veilSwarmEnsureAt?: number;
+};
+function ensureSwarm(): void {
+  const now = Date.now();
+  if (now - (SWARM_GLOBAL.__veilSwarmEnsureAt ?? 0) < 5 * 60 * 1000) return;
+  SWARM_GLOBAL.__veilSwarmEnsureAt = now;
+  void (async () => {
+    try {
+      // webpackIgnore: keep node builtins out of the bundle (same trick as
+      // instrumentation.ts — bundling child_process fails at build time).
+      const cp = (await import(/* webpackIgnore: true */ "node:child_process")) as typeof import("node:child_process");
+      cp.execFile("pgrep", ["-f", "veil-keeper"], (err) => {
+        if (!err) return; // keeper alive — the swarm maintains itself
+        try {
+          const child = cp.spawn("bash", ["/home/z/my-project/upload/veil-pulse.sh"], {
+            detached: true,
+            stdio: "ignore",
+            cwd: "/home/z/my-project",
+          });
+          child.on("error", () => {});
+          child.unref();
+        } catch {
+          /* pulse spawn failed — next poll retries in 5 minutes */
+        }
+      });
+    } catch {
+      /* never break the response */
+    }
+  })();
+}
+
 /** Per-PROCESS boot stamp — changes only on a real server restart.
  *
  * ROBUSTNESS HISTORY: this used to be a plain `Date.now()` at module
@@ -45,6 +86,7 @@ const BOOTED_AT: number = (BOOT_GLOBAL.__veilBootStamp ??=
   Date.now() - Math.floor(process.uptime() * 1000));
 
 export async function GET(req: NextRequest): Promise<Response> {
+  ensureSwarm();
   const required = authRequired();
   return Response.json({
     authRequired: required,

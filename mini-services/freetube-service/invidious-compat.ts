@@ -1134,6 +1134,102 @@ export async function innertubeChannelFallback(id: string): Promise<any | null> 
   };
 }
 
+/* ------------------------------------------------------------------ */
+/* innertube SEARCH — the shorts lane Piped's search never carries      */
+/* ------------------------------------------------------------------ */
+
+/* YouTube's "Shorts" search-filter param (the sp= value the search page
+ * sends when the Shorts chip is picked). Piped's search filters map to
+ * the long-form-only filters, so shorts NEVER ride its /search answers
+ * (verified live: filter=videos and filter=all both return zero shorts)
+ * — this keyless WEB-client lane is the wire /api/v1/search merges them
+ * in from. */
+const SHORTS_SEARCH_PARAMS = "EoIQAw==";
+
+/** One search-result shortsLockupViewModel → a piped stream item. These
+ * lockups differ from the channel-tab ones: the title/views ride
+ * `overlayMetadata` (primaryText/secondaryText), the portrait thumbnail
+ * sits at `thumbnailViewModel.thumbnailViewModel.image.sources` (the
+ * channel-tab `contentImage` path is absent — lockupToPipedItem falls
+ * back to reelWatchEndpoint's frame0.jpg, so prefer the real sources
+ * here), and the uploader's channel id is embedded in the reel
+ * params protobuf. The channel NAME is nowhere on the lockup — the
+ * caller backfills it from youtube.com/oembed. */
+function searchShortToPipedItem(lu: any): any {
+  const item = lockupToPipedItem(lu, "", "", true);
+  if (!item) return null;
+  const ep = lu?.onTap?.innertubeCommand?.reelWatchEndpoint || {};
+  /* title/views — overlayMetadata wins (the accessibilityText parse in
+   * lockupToPipedItem truncates titles that contain commas) */
+  const title = String(lu?.overlayMetadata?.primaryText?.content || "").trim();
+  if (title) item.title = title;
+  const views = parseCompactCount(lu?.overlayMetadata?.secondaryText?.content);
+  if (views) item.views = views;
+  /* the real portrait thumb (oar2.jpg) beats reelWatchEndpoint's frame0 */
+  const srcs = lu?.thumbnailViewModel?.thumbnailViewModel?.image?.sources;
+  const thumb = (Array.isArray(srcs) ? srcs : [])
+    .slice()
+    .sort((a: any, b: any) => (b.width || 0) - (a.width || 0))[0]?.url || "";
+  if (thumb) item.thumbnail = thumb;
+  /* the uploader's UC id rides the reel params protobuf (field 7) */
+  const m = /(UC[\w-]{22})/.exec(Buffer.from(String(ep.params || ""), "base64").toString("latin1"));
+  if (m) item.uploaderUrl = "/channel/" + m[1];
+  else item.uploaderUrl = "";
+  return item;
+}
+
+/** YouTube search's shorts, keyless innertube WEB lane. Returns piped
+ * stream items (isShort: true) with channel names backfilled best-effort
+ * from oEmbed — the one cheap keyless endpoint that carries them. Any
+ * failure yields [] (the caller's video results stand alone, exactly the
+ * pre-shorts behavior). */
+async function innertubeSearchShorts(q: string): Promise<any[]> {
+  try {
+    const res = await fetch("https://www.youtube.com/youtubei/v1/search?prettyPrint=false", {
+      method: "POST",
+      signal: AbortSignal.timeout(5_000),
+      headers: {
+        "content-type": "application/json",
+        "user-agent": WEB_INNERTUBE.ua,
+        "x-youtube-client-name": "1",
+        "x-youtube-client-version": WEB_INNERTUBE.version,
+      },
+      body: JSON.stringify({
+        context: { client: { clientName: "WEB", clientVersion: WEB_INNERTUBE.version, hl: "en" } },
+        query: q,
+        params: SHORTS_SEARCH_PARAMS,
+      }),
+    });
+    const json: any = await res.json().catch(() => null);
+    if (!json || typeof json !== "object") return [];
+    const items = collectRenderers(json, "shortsLockupViewModel", 0)
+      .slice(0, 12)
+      .map(searchShortToPipedItem)
+      .filter(Boolean);
+    /* channel names — one oembed round per short, parallel + best-effort
+     * (cached a day so repeat searches don't re-dial YouTube) */
+    await Promise.all(
+      items.map(async (it: any) => {
+        const vid = videoIdFromUrl(it.url);
+        if (!it.uploaderUrl || !vid) return;
+        const name = await cached(`oembed:${vid}`, 24 * 3600_000, async () => {
+          const r = await fetch(
+            `https://www.youtube.com/oembed?url=${encodeURIComponent(`https://www.youtube.com/watch?v=${vid}`)}&format=json`,
+            { signal: AbortSignal.timeout(2_500), headers: { "user-agent": BROWSER_UA, accept: "application/json" } },
+          );
+          const j: any = await r.json().catch(() => null);
+          if (!j || typeof j.author_name !== "string" || !j.author_name) throw new Error("no author_name");
+          return j.author_name;
+        }).catch(() => "");
+        if (name) it.uploaderName = name;
+      }),
+    );
+    return items;
+  } catch {
+    return [];
+  }
+}
+
 /** innertube /player json → a Piped /streams-shaped body. */
 function innertubeToPiped(id: string, d: any): any {
   const vd = d?.videoDetails || {};
@@ -1923,9 +2019,24 @@ export async function handleInvidious(rawPath: string, url: URL, req?: Request):
       const filter = filterMap[type] || "videos";
       const key = `s:${q}:${filter}:${sortBy}:${page}`;
       const body = await cached(key, CACHE_TTL.list, async () => {
-        const d = await piped(`/search?q=${encodeURIComponent(q)}&filter=${filter}`);
+        /* The shorts lane runs in parallel — Piped's search filters never
+         * surface shorts (they map to YouTube's long-form-only filters),
+         * so the keyless innertube shorts search fills them in. Best-
+         * effort: an empty/failed lane leaves the pure video list. */
+        const [d, shorts] = await Promise.all([
+          piped(`/search?q=${encodeURIComponent(q)}&filter=${filter}`),
+          filter === "videos" ? innertubeSearchShorts(q) : Promise.resolve([] as any[]),
+        ]);
         const items = (d?.items || []).filter((x: any) => (filter !== "videos" && filter !== "all") || x?.type !== "channel");
-        return items.map(mapStreamItem);
+        if (shorts.length === 0) return items.map(mapStreamItem);
+        /* Splice the shorts in after the first row of videos — exactly
+         * where YouTube's own search page puts its shorts shelf. (This
+         * path only runs for the videos filter — the lane is gated on
+         * it — where every piped item is a stream with a videoId.) */
+        const vids = items.map(mapStreamItem).filter((v: any) => v.videoId);
+        const seen = new Set(vids.map((v: any) => v.videoId));
+        const freshShorts = shorts.map(mapStreamItem).filter((s: any) => s.videoId && !seen.has(s.videoId));
+        return [...vids.slice(0, 8), ...freshShorts, ...vids.slice(8)];
       });
       return json(body);
     }

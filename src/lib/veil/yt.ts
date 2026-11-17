@@ -538,7 +538,10 @@ export async function ytSearch(query: string): Promise<YtCard[] | YtGate> {
     return items
       .map(mapCard)
       .filter((c) => c.id && c.title)
-      .slice(0, 30);
+      /* 40 (not 30): the service's search page now splices a row of
+       * shorts in after the first 8 videos (YouTube's search layout) —
+       * the wider cap keeps them and the video tail from truncating */
+      .slice(0, 40);
   }, GATE_TTL);
 }
 

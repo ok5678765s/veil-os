@@ -158,6 +158,9 @@ export type ChatBackupAccount = {
    * still parse; the streak fields were the "streak doesn't work" bug:
    * every rollback re-seeded accounts with the streak silently wiped). */
   pfpOverlay?: string | null
+  /* v1.4 — the equipped shop cursor (2026-11-14 cursors-in-shop round;
+   * optional so pre-cursor backups still parse). */
+  cursorId?: string | null
   dailyRewardStreak?: number
   lastRewardClaim?: string | null
   legacy: boolean
@@ -262,6 +265,7 @@ export async function collectChatBackup(): Promise<ChatBackupV1> {
       tagColor: a.tagColor,
       pfpAccessory: a.pfpAccessory,
       pfpOverlay: a.pfpOverlay,
+      cursorId: a.cursorId,
       dailyRewardStreak: a.dailyRewardStreak,
       lastRewardClaim: a.lastRewardClaim ? a.lastRewardClaim.toISOString() : null,
       legacy: a.legacy,
@@ -441,6 +445,7 @@ export async function restoreChatBackup(
             tagColor: a.tagColor ?? null,
             pfpAccessory: a.pfpAccessory ?? null,
             ...(a.pfpOverlay !== undefined ? { pfpOverlay: a.pfpOverlay ?? null } : {}),
+            ...(a.cursorId !== undefined ? { cursorId: a.cursorId ?? null } : {}),
             ...(typeof a.dailyRewardStreak === "number" && Number.isFinite(a.dailyRewardStreak)
               ? { dailyRewardStreak: Math.max(0, Math.floor(a.dailyRewardStreak)) }
               : {}),
@@ -484,6 +489,7 @@ export async function restoreChatBackup(
         tagColor: a.tagColor ?? null,
         pfpAccessory: a.pfpAccessory ?? null,
         pfpOverlay: a.pfpOverlay ?? null,
+        cursorId: a.cursorId ?? null,
         dailyRewardStreak:
           typeof a.dailyRewardStreak === "number" && Number.isFinite(a.dailyRewardStreak)
             ? Math.max(0, Math.floor(a.dailyRewardStreak))

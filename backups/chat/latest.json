@@ -1,9 +1,9 @@
 {
   "veil": "chat-backup",
   "version": 1,
-  "exportedAt": "2026-11-11T19:47:36.075Z",
+  "exportedAt": "2026-11-17T07:47:26.093Z",
   "counts": {
-    "accounts": 96,
+    "accounts": 97,
     "messages": 489,
     "dms": 4
   },
@@ -342,7 +342,7 @@
       "lastRewardClaim": null,
       "legacy": true,
       "createdAt": "2026-10-03T21:49:21.956Z",
-      "passwordHash": "!legacy:28654c824aab46dc99cae6d2c1cceb9e"
+      "passwordHash": "!legacy:c6eb24b280234d40a7ea2aeaf7d8cecb"
     },
     {
       "id": "cmutz4ibx0000jkxecl2b490e",
@@ -363,7 +363,7 @@
       "lastRewardClaim": "2026-10-21T20:40:05.403Z",
       "legacy": true,
       "createdAt": "2026-10-04T15:26:36.237Z",
-      "passwordHash": "!legacy:e55d1373514f41109e6102d7f7d68f1a"
+      "passwordHash": "!legacy:38bd5c5d01794444b580fc9ab5b4e38f"
     },
     {
       "id": "cmuwln2d80000n0xx8fu8raov",
@@ -2023,6 +2023,27 @@
       "legacy": false,
       "createdAt": "2026-10-27T18:35:05.574Z",
       "passwordHash": "$2b$10$Htvl7OlGkSCHs5IFVMbki.2hwruOZ7FcOlas5fiKvtAtM/wmRcPrK"
+    },
+    {
+      "id": "cmwgp5v8r0000u04p2k36m5mw",
+      "username": "cursor_qa_bot",
+      "displayName": "cursor_qa_bot",
+      "avatarColor": "#e84393",
+      "avatarImage": null,
+      "bio": "",
+      "role": "member",
+      "muted": false,
+      "banned": false,
+      "coins": 9340,
+      "tag": null,
+      "tagColor": null,
+      "pfpAccessory": null,
+      "pfpOverlay": null,
+      "dailyRewardStreak": 0,
+      "lastRewardClaim": null,
+      "legacy": false,
+      "createdAt": "2026-11-14T17:46:07.851Z",
+      "passwordHash": "$2b$10$uioVTKmJ68TEZBjYeK0LluIbCZetjCRWE5jnnbzRx/C2rvf4WbFiu"
     }
   ],
   "messages": [
@@ -7458,22 +7479,22 @@
     {
       "accountId": "cmuhlfo6p0001q5fg3ljxk2lc",
       "friendId": "cmuhj14uk0000q5o4uzvh329c",
-      "createdAt": "2026-11-11T19:47:34.781Z"
+      "createdAt": "2026-11-14T17:01:29.869Z"
     },
     {
       "accountId": "cmuhj14uk0000q5o4uzvh329c",
       "friendId": "cmuhlfo6p0001q5fg3ljxk2lc",
-      "createdAt": "2026-11-11T19:47:34.782Z"
+      "createdAt": "2026-11-14T17:01:29.875Z"
     },
     {
       "accountId": "cmvh1oilb019aonytzqy24vft",
       "friendId": "cmuhj14uk0000q5o4uzvh329c",
-      "createdAt": "2026-11-11T19:47:34.782Z"
+      "createdAt": "2026-11-14T17:01:29.876Z"
     },
     {
       "accountId": "cmuhj14uk0000q5o4uzvh329c",
       "friendId": "cmvh1oilb019aonytzqy24vft",
-      "createdAt": "2026-11-11T19:47:34.811Z"
+      "createdAt": "2026-11-14T17:01:29.878Z"
     }
   ],
   "reactions": [],
@@ -12133,6 +12154,22 @@
       "amount": 10,
       "reason": "daily_reward",
       "createdAt": "2026-11-03T01:19:59.079Z"
+    },
+    {
+      "id": "cmwgp6hmx0002u04pn8juy7dc",
+      "fromId": "cmwgp5v8r0000u04p2k36m5mw",
+      "toId": "cmwgp5v8r0000u04p2k36m5mw",
+      "amount": 2200,
+      "reason": "shop_purchase:cursor-wolf",
+      "createdAt": "2026-11-14T17:46:36.873Z"
+    },
+    {
+      "id": "cmwgp6hq50004u04py98prgqq",
+      "fromId": "cmwgp5v8r0000u04p2k36m5mw",
+      "toId": "cmwgp5v8r0000u04p2k36m5mw",
+      "amount": 1540,
+      "reason": "shop_refund:cursor-wolf",
+      "createdAt": "2026-11-14T17:46:36.989Z"
     }
   ]
 }
